@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8" />
+  <title>Frogger-lignende spill (med swipe)</title>
+  <style>
+    :root {
+      /* Litt mer mobilvennlig: skalerer ned på små skjermer */
+      --cell-size: min(9vw, 48px);
+      --cols: 9;
+      --rows: 9;
+      --bg: #111827;
+      --road: #1f2933;
+      --grass: #14532d;
+      --goal: #0f172a;
+      --player: #22c55e;
+      --car: #ef4444;
+      --text: #e5e7eb;
+      --accent: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #1f2937, #020617);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.3rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .sub {
+      font-size: 0.8rem;
+      opacity: 0.75;
+      text-align: center;
+      max-width: 380px;
+    }
+
+    #hud {
+      display: flex;
+      justify-content: space-between;
+      width: calc(var(--cols) * var(--cell-size));
+      max-width: 100vw;
+      font-size: 0.85rem;
+      gap: 4px;
+    }
+
+    #hud span {
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      white-space: nowrap;
+      flex: 1;
+      text-align: center;
+    }
+
+    #game {
+      width: calc(var(--cols) * var(--cell-size));
+      height: calc(var(--rows) * var(--cell-size));
+      max-width: 100vw;
+      max-height: 100vw;
+      display: grid;
+      grid-template-columns: repeat(var(--cols), 1fr);
+      grid-template-rows: repeat(var(--rows), 1fr);
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid rgba(148, 163, 184, 0.4);
+      box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.7),
+        0 0 0 1px rgba(15, 23, 42, 0.9);
+      background: var(--bg);
+      position: relative;
+
+      /* Viktig for mobil: ikke scroll når vi swiper på brettet */
+      touch-action: none;
+    }
+
+    .cell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      user-select: none;
+    }
+
+    .road {
+      background: linear-gradient(180deg, #111827, var(--road));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .grass {
+      background: radial-gradient(circle at 20% 20%, #22c55e33, #14532d);
+    }
+
+    .goal {
+      background: linear-gradient(180deg, #020617, #0f172a);
+    }
+
+    .goal::after {
+      content: "🏁";
+      font-size: 1.1rem;
+      opacity: 0.4;
+    }
+
+    .player {
+      width: 70%;
+      height: 70%;
+      border-radius: 40%;
+      background: radial-gradient(circle at 30% 20%, #bbf7d0, var(--player));
+      box-shadow:
+        0 0 6px rgba(34, 197, 94, 0.8),
+        0 0 16px rgba(16, 185, 129, 0.4);
+      border: 2px solid #052e16;
+    }
+
+    .car {
+      width: 90%;
+      height: 60%;
+      border-radius: 999px;
+      background: radial-gradient(circle at 30% 20%, #fee2e2, var(--car));
+      box-shadow:
+        0 0 6px rgba(248, 113, 113, 0.9),
+        0 0 16px rgba(248, 113, 113, 0.5);
+      border: 2px solid #450a0a;
+    }
+
+    .row-divider {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(148, 163, 184, 0.15),
+        rgba(148, 163, 184, 0.15) 12px,
+        transparent 12px,
+        transparent 24px
+      );
+      pointer-events: none;
+    }
+
+    #msg {
+      margin-top: 4px;
+      min-height: 1.2em;
+      font-size: 0.85rem;
+      opacity: 0.9;
+      text-align: center;
+      max-width: 380px;
+    }
+
+    #controls {
+      margin-top: 6px;
+      font-size: 0.8rem;
+      opacity: 0.85;
+      text-align: center;
+      max-width: 380px;
+    }
+
+    .btn {
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
+      font-size: 0.8rem;
+      margin-left: 6px;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <h1>Mini Frogger</h1>
+    <div class="sub">
+      Piltaster/WASD på PC – <b>swipe</b> på mobilen for å styre frosken 🐸
+    </div>
+
+    <div id="hud">
+      <span id="lives">Liv: 3</span>
+      <span id="level">Level: 1</span>
+      <span id="score">Score: 0</span>
+    </div>
+
+    <div id="game"></div>
+
+    <div id="msg"></div>
+    <div id="controls">
+      Sveip i den retningen du vil gå.
+      <button id="restart" class="btn">Restart</button>
+    </div>
+  </div>
+
+  <script>
+    // --- Konfig ---
+    const COLS = 9;
+    const ROWS = 9;
+
+    const GOAL_ROW = 0;
+    const START_ROW = ROWS - 1;
+    const ROAD_ROWS = [2, 3, 4, 5];
+
+    const START_LIVES = 3;
+    const BASE_CAR_SPEED = 450; // ms mellom bilsteg på level 1
+
+    const gameEl = document.getElementById("game");
+    const livesEl = document.getElementById("lives");
+    const levelEl = document.getElementById("level");
+    const scoreEl = document.getElementById("score");
+    const msgEl = document.getElementById("msg");
+    const restartBtn = document.getElementById("restart");
+
+    // --- State ---
+    const cells = [];
+    let player = { row: START_ROW, col: Math.floor(COLS / 2) };
+    let cars = [];
+    let level = 1;
+    let lives = START_LIVES;
+    let score = 0;
+    let carTimers = [];
+    let gameOver = false;
+
+    // For swipe
+    let touchStartX = null;
+    let touchStartY = null;
+    const SWIPE_THRESHOLD = 20; // px minimum for å godkjenne swipe
+
+    // --- Opprette brett ---
+    function createGrid() {
+      gameEl.innerHTML = "";
+      cells.length = 0;
+
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = document.createElement("div");
+          cell.classList.add("cell");
+
+          if (r === GOAL_ROW) {
+            cell.classList.add("goal");
+          } else if (ROAD_ROWS.includes(r)) {
+            cell.classList.add("road");
+          } else {
+            cell.classList.add("grass");
+          }
+
+          gameEl.appendChild(cell);
+          cells.push(cell);
+        }
+      }
+
+      ROAD_ROWS.forEach((r) => {
+        const line = document.createElement("div");
+        line.classList.add("row-divider");
+        line.style.top = `${(r + 0.5) * (100 / ROWS)}%`;
+        gameEl.appendChild(line);
+      });
+    }
+
+    function index(row, col) {
+      return row * COLS + col;
+    }
+
+    // --- Spiller & biler ---
+    function resetPlayer() {
+      player.row = START_ROW;
+      player.col = Math.floor(COLS / 2);
+    }
+
+    function randomInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function setupCarsForLevel() {
+      carTimers.forEach((id) => clearInterval(id));
+      carTimers = [];
+      cars = [];
+
+      const speedFactor = Math.max(0.35, 1 - (level - 1) * 0.1);
+      const baseInterval = BASE_CAR_SPEED * speedFactor;
+
+      ROAD_ROWS.forEach((row, idx) => {
+        const dir = idx % 2 === 0 ? 1 : -1;
+        const lanesCars = randomInt(2, 4);
+
+        for (let i = 0; i < lanesCars; i++) {
+          const startCol = randomInt(0, COLS - 1);
+          cars.push({
+            row,
+            col: startCol,
+            dir,
+          });
+        }
+
+        const interval =
+          baseInterval + randomInt(-120, 120) + idx * randomInt(15, 40);
+
+        const timerId = setInterval(() => {
+          moveCarsInRow(row);
+        }, Math.max(100, interval));
+
+        carTimers.push(timerId);
+      });
+    }
+
+    function moveCarsInRow(row) {
+      if (gameOver) return;
+
+      cars.forEach((car) => {
+        if (car.row !== row) return;
+        car.col += car.dir;
+        if (car.col < 0) {
+          car.col = COLS - 1;
+        } else if (car.col >= COLS) {
+          car.col = 0;
+        }
+      });
+
+      checkCollision();
+      render();
+    }
+
+    // --- Felles flyttefunksjon (brukes av tastatur OG swipe) ---
+    function movePlayer(dRow, dCol) {
+      if (gameOver) return;
+
+      const newRow = player.row + dRow;
+      const newCol = player.col + dCol;
+
+      if (newRow < 0 || newRow >= ROWS || newCol < 0 || newCol >= COLS) {
+        return; // ute av brettet, ignorer
+      }
+
+      player.row = newRow;
+      player.col = newCol;
+
+      checkCollision();
+      checkGoal();
+      render();
+    }
+
+    // --- Tastatur-input ---
+    window.addEventListener("keydown", (e) => {
+      if (gameOver) return;
+
+      switch (e.key) {
+        case "ArrowUp":
+        case "w":
+        case "W":
+          movePlayer(-1, 0);
+          e.preventDefault();
+          break;
+        case "ArrowDown":
+        case "s":
+        case "S":
+          movePlayer(1, 0);
+          e.preventDefault();
+          break;
+        case "ArrowLeft":
+        case "a":
+        case "A":
+          movePlayer(0, -1);
+          e.preventDefault();
+          break;
+        case "ArrowRight":
+        case "d":
+        case "D":
+          movePlayer(0, 1);
+          e.preventDefault();
+          break;
+      }
+    });
+
+    // --- Swipe-input (touch) ---
+    gameEl.addEventListener("touchstart", (e) => {
+      if (e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        touchStartX = t.clientX;
+        touchStartY = t.clientY;
+      }
+    });
+
+    gameEl.addEventListener("touchend", (e) => {
+      if (gameOver) return;
+      if (touchStartX === null || touchStartY === null) return;
+      if (e.changedTouches.length === 0) return;
+
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+
+      // Reset for neste swipe
+      touchStartX = null;
+      touchStartY = null;
+
+      if (absDx < SWIPE_THRESHOLD && absDy < SWIPE_THRESHOLD) {
+        // for liten bevegelse – ignorer
+        return;
+      }
+
+      if (absDx > absDy) {
+        // horisontal swipe
+        if (dx > 0) {
+          movePlayer(0, 1);  // høyre
+        } else {
+          movePlayer(0, -1); // venstre
+        }
+      } else {
+        // vertikal swipe
+        if (dy > 0) {
+          movePlayer(1, 0);  // ned
+        } else {
+          movePlayer(-1, 0); // opp
+        }
+      }
+    });
+
+    // --- Kollisjon & mål ---
+    function checkCollision() {
+      for (const car of cars) {
+        if (car.row === player.row && car.col === player.col) {
+          handleCrash();
+          return;
+        }
+      }
+    }
+
+    function handleCrash() {
+      lives--;
+      updateHud();
+
+      if (lives <= 0) {
+        msgEl.textContent = "Game over! Trykk Restart for å prøve igjen 😵";
+        gameOver = true;
+        carTimers.forEach((id) => clearInterval(id));
+        carTimers = [];
+        return;
+      }
+
+      msgEl.textContent = "Au! Du ble påkjørt – prøv igjen 🐸";
+      resetPlayer();
+      render();
+    }
+
+    function checkGoal() {
+      if (player.row === GOAL_ROW) {
+        score += 100 * level;
+        level++;
+        msgEl.textContent = "Level opp! Bilen går raskere nå 🚗💨";
+        resetPlayer();
+        setupCarsForLevel();
+        updateHud();
+      }
+    }
+
+    // --- Render ---
+    function render() {
+      cells.forEach((cell) => {
+        cell.innerHTML = "";
+      });
+
+      const playerCell = cells[index(player.row, player.col)];
+      const pDiv = document.createElement("div");
+      pDiv.classList.add("player");
+      playerCell.appendChild(pDiv);
+
+      cars.forEach((car) => {
+        const cell = cells[index(car.row, car.col)];
+        const cDiv = document.createElement("div");
+        cDiv.classList.add("car");
+        cell.appendChild(cDiv);
+      });
+    }
+
+    // --- HUD / restart ---
+    function updateHud() {
+      livesEl.textContent = `Liv: ${lives}`;
+      levelEl.textContent = `Level: ${level}`;
+      scoreEl.textContent = `Score: ${score}`;
+    }
+
+    restartBtn.addEventListener("click", () => {
+      lives = START_LIVES;
+      level = 1;
+      score = 0;
+      gameOver = false;
+      msgEl.textContent = "Nytt spill! Kom deg til toppen uten å bli påkjørt.";
+      resetPlayer();
+      setupCarsForLevel();
+      updateHud();
+      render();
+    });
+
+    // --- Init ---
+    function init() {
+      createGrid();
+      resetPlayer();
+      setupCarsForLevel();
+      updateHud();
+      msgEl.textContent = "Bruk piltaster/WASD eller swipe for å styre frosken.";
+      render();
+    }
+
+    init();
+  </script>
+</body>
+</html>
